@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.5, user-scalable=yes">
+    <title>SentryAI · Intelligent Video Moderation</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Inter', 'Poppins', sans-serif; background: #f6f9fc; color: #1e293b; margin: 0; padding: 0; overflow-x: hidden; }
+        .neural-bg { position: relative; background: linear-gradient(145deg, #f9fcff, #f1f5f9); }
+        .glass-card { background: rgba(255,255,255,0.75); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.6); border-radius: 32px; box-shadow: 0 10px 30px -12px rgba(0,0,0,0.08), 0 0 0 1px rgba(128,140,255,0.1) inset; }
+        .glass-panel { background: rgba(255,255,255,0.65); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.7); border-radius: 24px; box-shadow: 0 5px 18px rgba(0,0,0,0.03); }
+        .btn-gradient { background: linear-gradient(105deg, #3b82f6, #8b5cf6); color: white; font-weight: 600; transition: all 0.25s ease; box-shadow: 0 6px 14px rgba(59,130,246,0.25); }
+        .btn-gradient:hover { background: linear-gradient(105deg,#2563eb,#7c3aed); transform: scale(1.02); box-shadow: 0 12px 24px rgba(59,130,246,0.35); }
+        .btn-gradient:active { transform: scale(0.98); }
+        .btn-secondary { background: white; border: 1px solid #e2e8f0; color: #1e293b; font-weight: 500; transition: all 0.2s ease; box-shadow: 0 2px 6px rgba(0,0,0,0.02); }
+        .btn-secondary:hover { background: #f8fafc; border-color: #94a3b8; transform: translateY(-1px); }
+        .hover-lift { transition: transform 0.2s, box-shadow 0.3s; }
+        .hover-lift:hover { transform: translateY(-3px); box-shadow: 0 16px 28px -10px rgba(37,99,235,0.15); }
+        .progress-animate { background: linear-gradient(90deg,#3b82f6,#a78bfa,#3b82f6); background-size: 200% 100%; animation: shimmer 2s infinite; transition: width 0.5s ease; }
+        @keyframes shimmer { 0%{background-position:100% 0} 100%{background-position:-100% 0} }
+        .toast { background: rgba(255,255,255,0.9); backdrop-filter: blur(12px); border-left: 6px solid #3b82f6; border-radius: 20px; box-shadow: 0 20px 35px -8px rgba(0,0,0,0.1); transform: translateX(400px); opacity: 0; transition: all 0.3s ease; }
+        .toast.show { transform: translateX(0); opacity: 1; }
+        .login-overlay { position: fixed; inset: 0; background: rgba(255,255,255,0.92); backdrop-filter: blur(10px); z-index: 100; display: flex; align-items: center; justify-content: center; transition: opacity 0.3s ease; }
+        .menu-item { cursor: pointer; transition: all 0.2s ease; }
+        .chart-container { position: relative; height: 200px; width: 100%; }
+        .tab-content { display: none; }
+        .tab-content.active-tab { display: block; }
+        .fade-slide { animation: fadeSlide 0.35s ease-out; }
+        @keyframes fadeSlide { 0%{opacity:0.6;transform:translateY(6px)} 100%{opacity:1;transform:translateY(0)} }
+
+        /* Status badge */
+        .status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+        .status-badge.queued    { background: #f1f5f9; color: #64748b; }
+        .status-badge.running   { background: #eff6ff; color: #3b82f6; }
+        .status-badge.done      { background: #f0fdf4; color: #16a34a; }
+        .status-badge.error     { background: #fff1f2; color: #e11d48; }
+
+        /* Pipeline step tracker */
+        .step { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; transition: all 0.3s; }
+        .step.pending  { opacity: 0.4; }
+        .step.active   { background: #eff6ff; opacity: 1; }
+        .step.done     { background: #f0fdf4; opacity: 1; }
+        .step.error    { background: #fff1f2; opacity: 1; }
+        .step-icon { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+
+        @media (max-width: 768px) {
+            .sidebar-mobile { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(255,255,255,0.8); backdrop-filter: blur(16px); border-top: 1px solid rgba(203,213,225,0.5); padding: 12px 20px; z-index: 50; display: flex; justify-content: space-around; }
+        }
+        @media (min-width: 769px) { .sidebar-mobile { display: none; } }
+    </style>
+</head>
+<body class="neural-bg antialiased">
+
+<!-- ========== LOGIN ========== -->
+<div class="login-overlay" id="loginOverlay">
+    <div class="glass-card w-full max-w-md p-8 mx-4 fade-slide">
+        <div class="flex items-center gap-3 mb-8">
+            <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500 to-violet-500 flex items-center justify-center shadow-md">
+                <i class="fas fa-shield-alt text-white text-2xl"></i>
+            </div>
+            <div>
+                <span class="text-3xl font-semibold bg-gradient-to-r from-blue-600 to-violet-600 bg-clip-text text-transparent">SentryAI</span>
+                <p class="text-xs text-slate-500 -mt-1">video moderation</p>
+            </div>
+        </div>
+        <form id="loginForm" class="space-y-5">
+            <div>
+                <label class="text-sm text-slate-600 mb-2 block">Email</label>
+                <div class="bg-white/70 rounded-xl p-3 border border-slate-200 flex items-center focus-within:border-blue-400 transition shadow-sm">
+                    <i class="fas fa-envelope mr-3 text-slate-400"></i>
+                    <input id="emailInput" type="email" placeholder="alex@company.com" class="bg-transparent focus:outline-none w-full text-slate-700" required>
+                </div>
+            </div>
+            <div>
+                <label class="text-sm text-slate-600 mb-2 block">Password</label>
+                <div class="bg-white/70 rounded-xl p-3 border border-slate-200 flex items-center focus-within:border-blue-400 transition shadow-sm">
+                    <i class="fas fa-lock mr-3 text-slate-400"></i>
+                    <input id="passwordInput" type="password" placeholder="••••••••" class="bg-transparent focus:outline-none w-full text-slate-700" required>
+                    <i class="fas fa-eye text-slate-400 cursor-pointer" id="togglePassword"></i>
+                </div>
+            </div>
+            <div class="flex justify-between text-sm items-center">
+                <label class="flex items-center cursor-pointer text-slate-600">
+                    <input type="checkbox" class="mr-2 accent-blue-500 cursor-pointer rounded"><span>Remember me</span>
+                </label>
+                <span class="text-blue-600 hover:text-blue-700 cursor-pointer transition">Forgot password?</span>
+            </div>
+            <button type="submit" class="btn-gradient w-full py-3.5 rounded-xl text-base font-semibold shadow-md">Log in</button>
+            <p class="text-center text-slate-500 text-sm">No account? <span class="text-blue-600 hover:text-blue-700 cursor-pointer transition font-medium">Sign up</span></p>
+        </form>
+    </div>
+</div>
+
+<!-- ========== MAIN APP ========== -->
+<div class="min-h-screen flex flex-col md:flex-row relative px-4 md:px-6 py-5 md:py-6 gap-5" id="mainApp" style="display:none">
+
+    <!-- SIDEBAR -->
+    <aside class="hidden md:flex md:flex-col w-72 shrink-0 gap-5">
+        <div class="glass-card p-5 flex items-center gap-3 hover-lift cursor-pointer">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-violet-500 flex items-center justify-center shadow-sm">
+                <i class="fas fa-shield-alt text-white text-xl"></i>
+            </div>
+            <div>
+                <span class="text-2xl font-semibold bg-gradient-to-r from-blue-700 to-violet-700 bg-clip-text text-transparent">SentryAI</span>
+                <span class="text-xs text-slate-500 block -mt-1">trusted moderation</span>
+            </div>
+        </div>
+        <div class="glass-card p-5 flex flex-col gap-3 flex-1">
+            <div class="text-xs uppercase tracking-wider text-slate-400 mb-2">Menu</div>
+            <div class="menu-item flex items-center gap-4 p-3 rounded-2xl text-slate-700 bg-blue-50/50 border border-blue-200/60" onclick="switchTab('dashboard')">
+                <i class="fas fa-cloud-upload-alt text-blue-600"></i><span class="font-medium">Upload Video</span>
+            </div>
+            <div class="menu-item flex items-center gap-4 p-3 rounded-2xl text-slate-600 hover:bg-slate-100/50 transition" onclick="switchTab('history')">
+                <i class="fas fa-clock text-slate-500"></i><span>Analysis History</span>
+            </div>
+            <div class="menu-item flex items-center gap-4 p-3 rounded-2xl text-slate-600 hover:bg-slate-100/50 transition" onclick="switchTab('reports')">
+                <i class="fas fa-file-alt text-indigo-500"></i><span>Reports</span>
+            </div>
+            <div class="mt-auto pt-6 text-xs text-slate-500 border-t border-slate-200/80 flex justify-between items-center">
+                <span><i class="fas fa-cog mr-2"></i> settings · v2.1</span>
+                <span id="logoutBtn" class="text-rose-500 hover:text-rose-600 cursor-pointer transition"><i class="fas fa-sign-out-alt"></i></span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- MAIN PANEL -->
+    <main class="flex-1 flex flex-col gap-5 max-w-full">
+
+        <!-- TOP NAV -->
+        <nav class="glass-card py-3 px-5 flex flex-wrap items-center justify-between">
+            <div class="flex items-center gap-6 text-sm font-medium">
+                <span class="nav-tab active text-blue-700 border-b-2 border-blue-500 pb-1 cursor-pointer" data-tab="dashboard" onclick="switchTab('dashboard')">Dashboard</span>
+                <span class="nav-tab text-slate-600 hover:text-slate-900 pb-1 cursor-pointer" data-tab="reports" onclick="switchTab('reports')">Reports</span>
+                <span class="nav-tab text-slate-600 hover:text-slate-900 pb-1 cursor-pointer" data-tab="history" onclick="switchTab('history')">History</span>
+            </div>
+            <div class="flex items-center gap-3">
+                <span class="bg-white/70 p-2 rounded-full hover:bg-slate-100 cursor-pointer transition relative shadow-sm">
+                    <i class="fas fa-bell text-blue-600"></i>
+                    <span class="absolute top-0 right-0 w-2 h-2 bg-rose-500 rounded-full ring-2 ring-white"></span>
+                </span>
+                <div class="flex items-center gap-2 bg-white/70 py-1.5 px-3 rounded-full hover:bg-slate-100 cursor-pointer transition shadow-sm">
+                    <i class="fas fa-user-circle text-2xl text-violet-500"></i>
+                    <span class="hidden sm:inline text-sm text-slate-700" id="userNameDisplay">A. Rivera</span>
+                    <i class="fas fa-chevron-down text-xs text-slate-400"></i>
+                </div>
+            </div>
+        </nav>
+
+        <!-- ===== DASHBOARD TAB ===== -->
+        <div id="dashboard-tab" class="tab-content active-tab w-full">
+
+            <!-- UPLOAD CARD -->
+            <div class="glass-card p-5 md:p-6">
+                <h2 class="text-xl font-semibold flex items-center gap-2 mb-4 text-slate-800">
+                    <i class="fas fa-robot text-blue-600"></i> Start AI analysis
+                </h2>
+                <div class="grid md:grid-cols-2 gap-5">
+                    <!-- Drop zone -->
+                    <div id="dropZone" class="border-2 border-dashed border-blue-300/70 rounded-3xl p-6 flex flex-col items-center justify-center bg-blue-50/20 hover:border-blue-400 transition cursor-pointer">
+                        <i class="fas fa-cloud-upload-alt text-4xl text-blue-500 mb-2"></i>
+                        <p class="text-sm font-medium text-slate-700">Drag & drop video file</p>
+                        <p class="text-xs text-slate-500 mt-1">or <span class="text-blue-600 font-medium">browse</span> (mp4, mov)</p>
+                        <p id="uploadedFileName" class="text-xs text-blue-600 mt-2 hidden"></p>
+                        <input type="file" id="fileInput" accept="video/*" class="hidden">
+                    </div>
+
+                    <!-- URL + controls -->
+                    <div class="flex flex-col justify-center gap-4">
+                        <div class="flex items-center bg-white/80 rounded-2xl p-1 border border-slate-200 shadow-sm">
+                            <i class="fas fa-link px-3 text-slate-400"></i>
+                            <input type="text" id="urlInput" placeholder="Paste YouTube URL ..." class="bg-transparent w-full py-3 text-sm focus:outline-none text-slate-700 placeholder:text-slate-400">
+                            <button class="btn-gradient mr-1 px-6 py-2 rounded-xl text-sm" id="analyzeBtn">Analyze</button>
+                        </div>
+
+                        <!-- Progress bar -->
+                        <div id="progressSection" style="display:none">
+                            <div class="flex justify-between text-xs mb-1 text-slate-600">
+                                <span id="progressLabel">AI moderation progress</span>
+                                <span id="progressPercent">0%</span>
+                            </div>
+                            <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                                <div class="progress-animate h-full rounded-full" id="progressBar" style="width:0%"></div>
+                            </div>
+                            <p class="text-xs text-blue-600 mt-2 flex items-center gap-1">
+                                <i class="fas fa-spinner fa-spin"></i>
+                                <span id="processingText">connecting to backend...</span>
+                            </p>
+                        </div>
+
+                        <!-- Pipeline steps -->
+                        <div id="pipelineSteps" style="display:none" class="space-y-1 mt-2">
+                            <div id="step-downloading"        class="step pending"><div class="step-icon bg-blue-100 text-blue-600"><i class="fas fa-download text-xs"></i></div><span class="text-xs text-slate-600">Download video</span></div>
+                            <div id="step-transcribing"       class="step pending"><div class="step-icon bg-violet-100 text-violet-600"><i class="fas fa-microphone text-xs"></i></div><span class="text-xs text-slate-600">Speech → Text</span></div>
+                            <div id="step-hate_speech"        class="step pending"><div class="step-icon bg-orange-100 text-orange-600"><i class="fas fa-ban text-xs"></i></div><span class="text-xs text-slate-600">Hate speech detection</span></div>
+                            <div id="step-audio_classification" class="step pending"><div class="step-icon bg-amber-100 text-amber-600"><i class="fas fa-gun text-xs"></i></div><span class="text-xs text-slate-600">Audio event detection</span></div>
+                            <div id="step-violence_detection"  class="step pending"><div class="step-icon bg-rose-100 text-rose-600"><i class="fas fa-eye text-xs"></i></div><span class="text-xs text-slate-600">Violence detection</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Backend error notice (hidden by default) -->
+                <div id="backendError" class="hidden mt-4 bg-rose-50 border border-rose-200 rounded-2xl p-4 text-sm text-rose-700">
+                    <i class="fas fa-exclamation-triangle mr-2"></i>
+                    <strong>Backend not reachable.</strong> Make sure <code>sentryai_app.py</code> is running on <code>localhost:5000</code>.
+                    <br><small class="text-rose-500">Run: <code>pip install flask flask-cors &amp;&amp; python sentryai_app.py</code></small>
+                </div>
+            </div>
+
+            <!-- ===== RESULTS (hidden until analysis done) ===== -->
+            <div id="statsSection" style="display:none" class="glass-card p-5 md:p-6 mt-5">
+                <div class="flex flex-wrap items-center justify-between mb-5">
+                    <h3 class="text-lg font-semibold flex items-center gap-2 text-slate-800">
+                        <i class="fas fa-shield-heart text-rose-500"></i> Safety & child suitability
+                    </h3>
+                    <div id="childSafetyBadge" class="bg-amber-100 px-5 py-2 rounded-full flex items-center gap-2 border border-amber-200 shadow-sm">
+                        <i class="fas fa-child text-amber-600"></i>
+                        <span class="font-semibold text-amber-800 text-sm" id="childSafetyText">NOT FOR CHILDREN</span>
+                        <i class="fas fa-exclamation-triangle text-amber-500 ml-1"></i>
+                    </div>
+                </div>
+
+                <!-- Stats grid -->
+                <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 mb-5">
+                    <div class="glass-panel p-3 text-center hover-lift"><span class="text-xs text-slate-500">Duration</span><div class="text-lg font-bold text-slate-800" id="r-duration">—</div></div>
+                    <div class="glass-panel p-3 text-center hover-lift border-l-2 border-rose-400"><span class="text-xs text-slate-500">⚠️ Violent</span><div class="text-lg font-bold text-rose-600" id="r-violent">—</div></div>
+                    <div class="glass-panel p-3 text-center hover-lift"><span class="text-xs text-slate-500">✅ Safe</span><div class="text-lg font-bold text-emerald-600" id="r-safe">—</div></div>
+                    <div class="glass-panel p-3 text-center hover-lift"><span class="text-xs text-slate-500">🚩 Flagged</span><div class="text-lg font-bold text-slate-800" id="r-flagged">—</div></div>
+                    <div class="glass-panel p-3 text-center hover-lift"><span class="text-xs text-slate-500">Audio risk</span><div class="text-lg font-bold text-orange-600" id="r-audioRisk">—</div></div>
+                    <div class="glass-panel p-3 text-center hover-lift"><span class="text-xs text-slate-500">Text toxicity</span><div class="text-lg font-bold text-amber-600" id="r-textToxicity">—</div></div>
+                </div>
+
+                <!-- Detected event chips (dynamically populated) -->
+                <div id="eventChips" class="flex flex-wrap gap-3 mb-6"></div>
+
+                <!-- Charts -->
+                <div class="grid lg:grid-cols-2 gap-6">
+                    <div class="glass-panel p-4">
+                        <span class="text-sm text-slate-600"><i class="fas fa-chart-pie mr-1 text-blue-500"></i>Violent vs Safe</span>
+                        <div class="chart-container"><canvas id="pieChart"></canvas></div>
+                    </div>
+                    <div class="glass-panel p-4">
+                        <span class="text-sm text-slate-600"><i class="fas fa-chart-bar mr-1 text-indigo-500"></i>Risk per segment</span>
+                        <div class="chart-container"><canvas id="barChart"></canvas></div>
+                    </div>
+                </div>
+
+                <!-- Timeline -->
+                <div class="mt-6 glass-panel p-4">
+                    <div class="flex justify-between items-center mb-3">
+                        <span class="text-sm font-medium text-slate-700"><i class="fas fa-timeline mr-2 text-slate-500"></i>Flagged segments</span>
+                        <span class="text-xs bg-rose-100 text-rose-700 px-3 py-1 rounded-full" id="segmentCount">—</span>
+                    </div>
+                    <div id="timeline" class="flex gap-1 h-10 items-center w-full bg-slate-100/80 rounded-full px-2 overflow-hidden"></div>
+                    <div class="flex text-xs text-slate-500 justify-between mt-1">
+                        <span>00:00</span><span id="tl-mid">—</span><span id="tl-end">—</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- FLAGGED TABLE -->
+            <div id="reportSection" style="display:none" class="glass-card p-5 md:p-6 mt-5">
+                <div class="flex flex-wrap justify-between items-center mb-4">
+                    <h3 class="text-lg font-semibold text-slate-800"><i class="fas fa-flag text-amber-600 mr-2"></i>Flagged content · detailed</h3>
+                    <div class="flex gap-2 mt-2 sm:mt-0">
+                        <button onclick="generateReport('PDF')" class="bg-blue-50 hover:bg-blue-100 px-4 py-2 rounded-xl text-sm transition flex items-center gap-1 text-blue-700 border border-blue-200"><i class="fas fa-file-pdf"></i> PDF</button>
+                        <button onclick="generateReport('CSV')" class="bg-purple-50 hover:bg-purple-100 px-4 py-2 rounded-xl text-sm transition flex items-center gap-1 text-purple-700 border border-purple-200"><i class="fas fa-file-csv"></i> CSV</button>
+                        <button onclick="copyShareLink()" class="bg-indigo-50 hover:bg-indigo-100 px-4 py-2 rounded-xl text-sm transition flex items-center gap-1 text-indigo-700 border border-indigo-200"><i class="fas fa-share-alt"></i> Share</button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="text-slate-500 border-b border-slate-200">
+                            <tr><th class="text-left py-3">Timestamp</th><th class="text-left">Type</th><th class="text-left">Severity</th><th class="text-left">AI conf.</th><th class="text-left">Action</th></tr>
+                        </thead>
+                        <tbody id="flaggedTableBody"></tbody>
+                    </table>
+                </div>
+                <div class="text-xs text-slate-500 mt-4 flex items-center">
+                    <i class="fas fa-info-circle mr-1"></i> <span id="violationCount">—</span> total violations · report ready
+                </div>
+            </div>
+
+            <!-- AI SUMMARY -->
+            <div id="summarySection" style="display:none" class="glass-card p-5 md:p-6 mt-5 border-t-2 border-blue-200/80">
+                <div class="flex justify-between items-center flex-wrap gap-3">
+                    <h3 class="text-md font-semibold flex items-center gap-2 text-slate-800">
+                        <i class="fas fa-file-alt text-blue-600"></i> AI summary · full report
+                    </h3>
+                    <button onclick="generateReport('Full PDF')" class="btn-gradient px-5 py-2 rounded-xl text-sm flex gap-2 items-center shadow-sm">
+                        <i class="fas fa-download"></i> Export full PDF
+                    </button>
+                </div>
+                <p class="text-sm text-slate-600 mt-3 leading-relaxed" id="summaryText"></p>
+                <div class="flex flex-wrap gap-4 mt-4 text-xs">
+                    <span class="bg-slate-100 text-slate-700 px-3 py-1 rounded-full"><i class="far fa-clock mr-1"></i> AI model v3.1.2</span>
+                    <span class="bg-slate-100 text-slate-700 px-3 py-1 rounded-full"><i class="fas fa-calendar mr-1"></i> <span id="analysisDate"></span></span>
+                </div>
+            </div>
+
+            <!-- TRANSCRIPT CARD (shown after analysis) -->
+            <div id="transcriptSection" style="display:none" class="glass-card p-5 md:p-6 mt-5">
+                <h3 class="text-md font-semibold flex items-center gap-2 text-slate-800 mb-3">
+                    <i class="fas fa-closed-captioning text-violet-600"></i> Transcript
+                </h3>
+                <div id="transcriptText" class="text-sm text-slate-600 bg-slate-50/80 rounded-2xl p-4 max-h-40 overflow-y-auto leading-relaxed whitespace-pre-wrap"></div>
+            </div>
+        </div>
+
+        <!-- ===== REPORTS TAB ===== -->
+        <div id="reports-tab" class="tab-content w-full">
+            <div class="glass-card p-6 text-center">
+                <i class="fas fa-file-alt text-5xl text-blue-500 mb-4"></i>
+                <h3 class="text-2xl font-semibold text-slate-800 mb-2">Reports Dashboard</h3>
+                <p class="text-slate-600 mb-6">View and export detailed moderation reports</p>
+                <div class="flex gap-4 justify-center flex-wrap">
+                    <button onclick="showToast('Generating weekly report','info')" class="btn-gradient px-6 py-3 rounded-xl">Weekly Report</button>
+                    <button onclick="showToast('Monthly report archive','info')" class="btn-secondary px-6 py-3 rounded-xl">Monthly Archive</button>
+                    <button onclick="showToast('Custom range selected','info')" class="btn-secondary px-6 py-3 rounded-xl">Custom Range</button>
+                </div>
+                <div id="reportArchive" class="mt-8 grid md:grid-cols-2 gap-4 text-left"></div>
+            </div>
+        </div>
+
+        <!-- ===== HISTORY TAB ===== -->
+        <div id="history-tab" class="tab-content w-full">
+            <div class="glass-card p-6">
+                <h3 class="text-xl font-semibold text-slate-800 mb-4 flex items-center gap-2">
+                    <i class="fas fa-history text-blue-600"></i> Analysis History
+                </h3>
+                <div id="historyList" class="space-y-3">
+                    <p class="text-slate-500 text-sm">No analyses yet. Upload a video to get started.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- TOAST -->
+        <div class="toast fixed bottom-6 right-6 px-5 py-4 flex items-center gap-3 shadow-xl max-w-xs z-50" id="successToast">
+            <i class="fas fa-check-circle text-emerald-500 text-xl" id="toastIcon"></i>
+            <div>
+                <span class="block font-medium text-slate-800" id="toastTitle">Done</span>
+                <span class="text-xs text-slate-600" id="toastMessage">—</span>
+            </div>
+        </div>
+    </main>
+
+    <!-- MOBILE NAV -->
+    <div class="sidebar-mobile md:hidden glass-card py-2 border-t border-slate-200">
+        <div class="flex justify-around w-full">
+            <i class="fas fa-cloud-upload-alt text-blue-600 text-xl cursor-pointer hover:scale-110 transition" onclick="switchTab('dashboard')"></i>
+            <i class="fas fa-clock text-slate-500 text-xl cursor-pointer hover:scale-110 transition" onclick="switchTab('history')"></i>
+            <i class="fas fa-file-alt text-indigo-600 text-xl cursor-pointer hover:scale-110 transition" onclick="switchTab('reports')"></i>
+        </div>
+    </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════════════════
+const API_BASE    = "http://localhost:5000/api";
+let pieChartInst  = null;
+let barChartInst  = null;
+let analysisHistory = [];
+let currentJobId  = null;
+let pollTimer     = null;
+
+// ═══════════════════════════════════════════════════════
+// LOGIN
+// ═══════════════════════════════════════════════════════
+document.getElementById('loginForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const email = document.getElementById('emailInput').value;
+    const name  = email.split('@')[0].split('.').map(n => n.charAt(0).toUpperCase() + n.slice(1)).join(' ') || 'A. Rivera';
+    document.getElementById('userNameDisplay').textContent = name;
+    document.getElementById('loginOverlay').classList.add('hidden');
+    document.getElementById('mainApp').style.display = 'flex';
+    showToast('Welcome, ' + name + '!', 'success', 'Logged in');
+});
+
+document.getElementById('togglePassword').addEventListener('click', function() {
+    const pwd = document.getElementById('passwordInput');
+    pwd.type = pwd.type === 'password' ? 'text' : 'password';
+    this.classList.toggle('fa-eye-slash');
+});
+
+document.getElementById('logoutBtn').addEventListener('click', function() {
+    document.getElementById('mainApp').style.display = 'none';
+    document.getElementById('loginOverlay').classList.remove('hidden');
+    showToast('Logged out successfully', 'info', 'Goodbye');
+});
+
+// ═══════════════════════════════════════════════════════
+// TAB SWITCHING
+// ═══════════════════════════════════════════════════════
+function switchTab(tabId) {
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active-tab'));
+    document.getElementById(tabId + '-tab').classList.add('active-tab');
+    document.querySelectorAll('.nav-tab').forEach(t => {
+        t.classList.remove('text-blue-700', 'border-blue-500');
+        t.style.borderBottomWidth = '0';
+        t.classList.add('text-slate-600');
+    });
+    const active = document.querySelector(`.nav-tab[data-tab="${tabId}"]`);
+    if (active) {
+        active.classList.add('text-blue-700', 'border-blue-500');
+        active.classList.remove('text-slate-600');
+        active.style.borderBottomWidth = '2px';
+    }
+    if (tabId === 'history') renderHistory();
+}
+
+// ═══════════════════════════════════════════════════════
+// FILE UPLOAD / DRAG-DROP
+// ═══════════════════════════════════════════════════════
+const dropZone   = document.getElementById('dropZone');
+const fileInput  = document.getElementById('fileInput');
+let selectedFile = null;
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('border-blue-500'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-blue-500'));
+dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('border-blue-500');
+    if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => { if (e.target.files[0]) setFile(e.target.files[0]); });
+
+function setFile(file) {
+    selectedFile = file;
+    document.getElementById('uploadedFileName').textContent = '📎 ' + file.name;
+    document.getElementById('uploadedFileName').classList.remove('hidden');
+    showToast('File selected: ' + file.name, 'info', 'Ready to analyze');
+}
+
+// ═══════════════════════════════════════════════════════
+// ANALYZE BUTTON
+// ═══════════════════════════════════════════════════════
+document.getElementById('analyzeBtn').addEventListener('click', async function() {
+    const url = document.getElementById('urlInput').value.trim();
+
+    if (!url && !selectedFile) {
+        showToast('Please enter a URL or upload a file', 'error', 'Nothing to analyze');
+        return;
+    }
+
+    hideResults();
+    document.getElementById('progressSection').style.display = 'block';
+    document.getElementById('pipelineSteps').style.display   = 'block';
+    document.getElementById('backendError').classList.add('hidden');
+    resetPipelineSteps();
+
+    try {
+        let resp, data;
+
+        if (url) {
+            resp = await fetch(`${API_BASE}/analyze/url`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url })
+            });
+        } else {
+            const form = new FormData();
+            form.append('video', selectedFile);
+            resp = await fetch(`${API_BASE}/analyze/upload`, { method: 'POST', body: form });
+        }
+
+        if (!resp.ok) throw new Error('Server returned ' + resp.status);
+        data = await resp.json();
+        currentJobId = data.job_id;
+        pollJobStatus(currentJobId);
+
+    } catch (err) {
+        console.error(err);
+        document.getElementById('backendError').classList.remove('hidden');
+        document.getElementById('progressSection').style.display = 'none';
+        document.getElementById('pipelineSteps').style.display   = 'none';
+    }
+});
+
+// ═══════════════════════════════════════════════════════
+// POLL JOB STATUS
+// ═══════════════════════════════════════════════════════
+function pollJobStatus(jobId) {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(async () => {
+        try {
+            const resp = await fetch(`${API_BASE}/status/${jobId}`);
+            if (!resp.ok) return;
+            const job = await resp.json();
+            updateProgress(job);
+
+            if (job.status === 'done') {
+                clearInterval(pollTimer);
+                renderResults(job);
+            } else if (job.status === 'error') {
+                clearInterval(pollTimer);
+                showToast('Analysis error: ' + (job.error || 'unknown'), 'error', 'Failed');
+                document.getElementById('progressSection').style.display = 'none';
+                document.getElementById('pipelineSteps').style.display   = 'none';
+            }
+        } catch (e) {
+            clearInterval(pollTimer);
+            document.getElementById('backendError').classList.remove('hidden');
+        }
+    }, 1000);
+}
+
+// ═══════════════════════════════════════════════════════
+// PROGRESS + PIPELINE STEPS UI
+// ═══════════════════════════════════════════════════════
+const STEP_ORDER = ['downloading', 'transcribing', 'hate_speech', 'audio_classification', 'violence_detection'];
+const STEP_LABELS = {
+    downloading:          'Downloading video...',
+    transcribing:         'Transcribing audio...',
+    hate_speech:          'Detecting hate speech...',
+    audio_classification: 'Classifying audio events...',
+    violence_detection:   'Detecting violence...',
+    done:                 'Finalizing report...'
+};
+
+function resetPipelineSteps() {
+    STEP_ORDER.forEach(s => {
+        const el = document.getElementById('step-' + s);
+        if (el) { el.className = 'step pending'; }
+    });
+    document.getElementById('progressBar').style.width = '0%';
+    document.getElementById('progressPercent').textContent = '0%';
+}
+
+function updateProgress(job) {
+    const pct = job.progress || 0;
+    document.getElementById('progressBar').style.width    = pct + '%';
+    document.getElementById('progressPercent').textContent = pct + '%';
+
+    const lbl = STEP_LABELS[job.status] || 'Processing...';
+    document.getElementById('processingText').textContent = lbl;
+
+    // Mark steps
+    const currentIdx = STEP_ORDER.indexOf(job.status);
+    STEP_ORDER.forEach((s, i) => {
+        const el = document.getElementById('step-' + s);
+        if (!el) return;
+        if (i < currentIdx)        { el.className = 'step done'; }
+        else if (i === currentIdx) { el.className = 'step active'; }
+        else                       { el.className = 'step pending'; }
+    });
+}
+
+// ═══════════════════════════════════════════════════════
+// RENDER RESULTS (from real backend data)
+// ═══════════════════════════════════════════════════════
+function renderResults(job) {
+    document.getElementById('progressSection').style.display = 'none';
+    document.getElementById('pipelineSteps').style.display   = 'none';
+
+    // Stats
+    document.getElementById('r-duration').textContent      = job.duration || '—';
+    document.getElementById('r-violent').textContent       = (job.violent_pct ?? '—') + '%';
+    document.getElementById('r-safe').textContent          = (job.safe_pct   ?? '—') + '%';
+    document.getElementById('r-flagged').textContent       = job.flagged_count ?? '—';
+    document.getElementById('r-audioRisk').textContent     = job.audio_event === 'gun_shot' ? '🔫 HIGH' : 'Low';
+    document.getElementById('r-textToxicity').textContent  = job.hate_speech?.label ?? '—';
+
+    // Child safety badge
+    const childSafe = job.child_safe;
+    const badge = document.getElementById('childSafetyBadge');
+    const badgeText = document.getElementById('childSafetyText');
+    if (childSafe) {
+        badge.className     = 'bg-green-100 px-5 py-2 rounded-full flex items-center gap-2 border border-green-200 shadow-sm';
+        badgeText.className = 'font-semibold text-green-800 text-sm';
+        badgeText.textContent = 'CHILD SAFE ✓';
+        badge.querySelector('i.fa-child').className = 'fas fa-child text-green-600';
+        badge.querySelector('i.fa-exclamation-triangle')?.remove();
+    } else {
+        badge.className     = 'bg-amber-100 px-5 py-2 rounded-full flex items-center gap-2 border border-amber-200 shadow-sm';
+        badgeText.className = 'font-semibold text-amber-800 text-sm';
+        badgeText.textContent = 'NOT FOR CHILDREN';
+    }
+
+    // Event chips
+    const chipsContainer = document.getElementById('eventChips');
+    chipsContainer.innerHTML = '';
+    const seenTypes = {};
+    (job.flagged_segments || []).forEach(seg => {
+        if (!seenTypes[seg.type]) {
+            seenTypes[seg.type] = 0;
+        }
+        seenTypes[seg.type]++;
+    });
+    const chipColors = {
+        'Violence':               'bg-rose-50 border-rose-200 text-rose-700',
+        'Weapon (audio)':         'bg-amber-50 border-amber-200 text-amber-700',
+        'Verbal Abuse / Hate Speech': 'bg-violet-50 border-violet-200 text-violet-700',
+    };
+    Object.entries(seenTypes).forEach(([type, count]) => {
+        const cls = chipColors[type] || 'bg-slate-50 border-slate-200 text-slate-700';
+        const chip = document.createElement('div');
+        chip.className = `${cls} border p-3 rounded-2xl flex flex-col items-center hover:opacity-80 transition cursor-default`;
+        chip.innerHTML = `<span class="text-xs">${type}</span><span class="text-lg font-semibold">${count} event${count>1?'s':''}</span>`;
+        chipsContainer.appendChild(chip);
+    });
+
+    // Flagged table
+    const tbody = document.getElementById('flaggedTableBody');
+    tbody.innerHTML = '';
+    const severityColor = { High: 'rose', Medium: 'orange', Critical: 'red', Low: 'slate' };
+    (job.flagged_segments || []).forEach(seg => {
+        const c = severityColor[seg.severity] || 'slate';
+        const tr = document.createElement('tr');
+        tr.className = 'border-b border-slate-100 hover:bg-slate-50/50';
+        tr.innerHTML = `
+            <td class="py-3">${seg.start} - ${seg.end}</td>
+            <td><span class="bg-${c}-100 text-${c}-700 px-3 py-1 rounded-full text-xs">${seg.type}</span></td>
+            <td class="text-slate-700">${seg.severity}</td>
+            <td class="text-slate-600">${seg.confidence}%</td>
+            <td><i class="fas fa-play-circle text-blue-500 cursor-pointer hover:text-blue-600 transition" onclick="showToast('Playing segment ${seg.start}','info','Playback')"></i></td>`;
+        tbody.appendChild(tr);
+    });
+    document.getElementById('violationCount').textContent = job.flagged_count ?? 0;
+
+    // Timeline
+    const tl       = document.getElementById('timeline');
+    tl.innerHTML   = '';
+    const durSec   = job.duration_sec || 0;
+    if (durSec > 0 && (job.continuous_segments || []).length) {
+        job.continuous_segments.forEach(([start, end]) => {
+            const toSec = ts => ts.split(':').reduce((a, b) => a * 60 + +b, 0);
+            const s = toSec(start), e = toSec(end);
+            const leftPct  = (s / durSec) * 100;
+            const widthPct = Math.max(1, ((e - s) / durSec) * 100);
+            const div = document.createElement('div');
+            div.className = 'absolute h-5 bg-rose-400/80 rounded-md cursor-pointer hover:bg-rose-500 transition';
+            div.style.cssText = `left:${leftPct}%;width:${widthPct}%;`;
+            div.title = `${start} – ${end}`;
+            div.onclick = () => showToast(`Jump to ${start}`, 'info', 'Segment');
+            tl.appendChild(div);
+        });
+        tl.style.position = 'relative';
+    } else {
+        tl.innerHTML = '<div class="h-2 w-full bg-slate-200 rounded-full mx-2"></div>';
+    }
+    document.getElementById('segmentCount').textContent = (job.flagged_count ?? 0) + ' segments';
+    document.getElementById('tl-end').textContent = job.duration || '—';
+    document.getElementById('tl-mid').textContent = durSec > 0 ? fmtSec(Math.round(durSec / 2)) : '—';
+
+    // Summary text
+    const hs   = job.hate_speech || {};
+    const gun  = job.audio_event === 'gun_shot';
+    let summary = `AI detected ${job.flagged_count ?? 0} policy violations in a ${job.duration} video. `;
+    if (job.violence_detected) summary += `Violence was detected across ${job.continuous_segments?.length ?? 0} continuous segment(s). `;
+    if (gun)  summary += `A gunshot was detected in the audio. `;
+    if (hs.label && hs.label.toLowerCase() !== 'clean') summary += `Hate/offensive speech detected (${hs.label}, ${Math.round((hs.confidence||0)*100)}% confidence). `;
+    summary += job.child_safe ? '✅ Video is suitable for all audiences.' : '⚠️ NOT suitable for children.';
+    document.getElementById('summaryText').textContent = summary;
+
+    // Transcript
+    if (job.transcript) {
+        document.getElementById('transcriptText').textContent = job.transcript;
+        document.getElementById('transcriptSection').style.display = 'block';
+    }
+
+    // Date
+    document.getElementById('analysisDate').textContent = new Date().toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' });
+
+    // Charts
+    initCharts(job.violent_pct || 0, job.safe_pct || 100, job.flagged_segments || []);
+
+    // Show sections
+    document.getElementById('statsSection').style.display   = 'block';
+    document.getElementById('reportSection').style.display  = 'block';
+    document.getElementById('summarySection').style.display = 'block';
+    document.getElementById('statsSection').scrollIntoView({ behavior: 'smooth' });
+
+    // Save to history
+    addToHistory({ url: document.getElementById('urlInput').value.trim() || (selectedFile?.name || 'upload'), job });
+
+    showToast(`Analysis complete! ${job.flagged_count ?? 0} flagged segments`, 'success', 'Done');
+}
+
+function hideResults() {
+    ['statsSection','reportSection','summarySection','transcriptSection'].forEach(id => {
+        document.getElementById(id).style.display = 'none';
+    });
+}
+
+// ═══════════════════════════════════════════════════════
+// CHARTS
+// ═══════════════════════════════════════════════════════
+function initCharts(violentPct, safePct, segments) {
+    // Pie
+    const pieCtx = document.getElementById('pieChart')?.getContext('2d');
+    if (pieCtx) {
+        if (pieChartInst) pieChartInst.destroy();
+        pieChartInst = new Chart(pieCtx, {
+            type: 'doughnut',
+            data: { labels: [`Safe ${safePct}%`, `Violent ${violentPct}%`], datasets: [{ data: [safePct, violentPct], backgroundColor: ['#34d399','#f87171'], borderWidth: 0 }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#334155' } } } }
+        });
+    }
+
+    // Bar
+    const barCtx = document.getElementById('barChart')?.getContext('2d');
+    if (barCtx) {
+        if (barChartInst) barChartInst.destroy();
+        const labels = segments.filter(s=>s.start!=='??:??').map(s => s.start);
+        const data   = segments.filter(s=>s.start!=='??:??').map(s => s.confidence);
+        barChartInst = new Chart(barCtx, {
+            type: 'bar',
+            data: { labels, datasets: [{ label: 'confidence', data, backgroundColor: '#818cf8', borderRadius: 6 }] },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100 }, x: { ticks: { color: '#475569' } } }, plugins: { legend: { display: false } } }
+        });
+    }
+}
+
+// ═══════════════════════════════════════════════════════
+// HISTORY
+// ═══════════════════════════════════════════════════════
+function addToHistory(entry) {
+    analysisHistory.unshift(entry);
+}
+
+function renderHistory() {
+    const list = document.getElementById('historyList');
+    if (!analysisHistory.length) {
+        list.innerHTML = '<p class="text-slate-500 text-sm">No analyses yet. Upload a video to get started.</p>';
+        return;
+    }
+    list.innerHTML = analysisHistory.map((e, i) => `
+        <div class="glass-panel p-4 flex justify-between items-center hover:bg-slate-50/80 cursor-pointer" onclick="showToast('Re-viewing analysis #${i+1}','info','History')">
+            <div>
+                <span class="font-medium">${e.url || 'upload'}</span>
+                <span class="text-xs text-slate-500 block">${new Date().toLocaleDateString()} · ${e.job.flagged_count ?? 0} violations</span>
+            </div>
+            <i class="fas fa-chevron-right text-slate-400"></i>
+        </div>`
+    ).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════════════
+function fmtSec(sec) {
+    return `${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;
+}
+
+function generateReport(format) {
+    showToast(`Generating ${format} report...`, 'info', 'Export');
+    setTimeout(() => showToast(`${format} report downloaded`, 'success', 'Done'), 1000);
+}
+
+function copyShareLink() {
+    navigator.clipboard?.writeText(window.location.href).catch(()=>{});
+    showToast('Share link copied!', 'success', 'Copied');
+}
+
+function showToast(msg, type = 'info', title = 'SentryAI') {
+    const toast = document.getElementById('successToast');
+    document.getElementById('toastMessage').textContent = msg;
+    document.getElementById('toastTitle').textContent   = title;
+    const icon = document.getElementById('toastIcon');
+    icon.className = type === 'success' ? 'fas fa-check-circle text-emerald-500 text-xl'
+                   : type === 'error'   ? 'fas fa-exclamation-circle text-rose-500 text-xl'
+                   : 'fas fa-info-circle text-blue-500 text-xl';
+    toast.style.borderLeftColor = type === 'success' ? '#10b981' : type === 'error' ? '#f43f5e' : '#3b82f6';
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 3500);
+}
+
+// Init
+window.onload = () => switchTab('dashboard');
+document.getElementById('analysisDate').textContent = new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+</script>
+</body>
+</html>

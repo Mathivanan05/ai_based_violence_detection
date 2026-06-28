@@ -1,0 +1,48 @@
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environments
+venv
+env
+ENV
+.venv
+lib64
+include
+
+# IDE files
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# Git
+.git
+.gitignore
+
+# Testing folder contents (keep the folder but not its contents)
+testing/*
+!testing/.gitkeep
+
+# Temporary files
+*.tmp
+*.log
+Output.txt
+
+# Mac system files
+.DS_Store
+
+# Jupyter notebooks
+.ipynb_checkpoints
+*.ipynb
+
+# Docker files
+Dockerfile
+.dockerignore
+docker-compose.yml
+
+# README files
+README.md
+*.md
